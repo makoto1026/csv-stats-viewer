@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
+import Script from 'next/script';
+import LoginScreen from './components/LoginScreen';
 import Sidebar from './components/Sidebar';
 import StatsView from './components/StatsView';
 import DateFilterPanel from './components/DateFilterPanel';
@@ -15,7 +17,13 @@ import {
   getAvailableMonths,
   getDateRange,
 } from './utils/dateFilter';
-import { loadFromGoogleSheets } from './utils/sheetsLoader';
+import { loadFromGoogleSheets, SheetsAccessError } from './utils/sheetsLoader';
+import {
+  GOOGLE_AUTH_SCRIPT_URL,
+  isTokenValid,
+  requestAccessToken,
+  type AccessToken,
+} from './utils/googleAuth';
 
 export default function Home() {
   const [spreadsheetData, setSpreadsheetData] = useState<SpreadsheetData | null>(null);
@@ -24,30 +32,30 @@ export default function Home() {
   const [showMediaAnalytics, setShowMediaAnalytics] = useState(false);
   const [showResponseAnalytics, setShowResponseAnalytics] = useState(false);
   const [showRentOverview, setShowRentOverview] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  const [token, setToken] = useState<AccessToken | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Googleスプレッドシートからデータを読み込む
+  // Googleスプレッドシートからデータを読み込む（未ログイン・期限切れの場合は先にログインする）
   const loadData = async () => {
-    setIsLoading(true);
     setError(null);
     try {
-      const data = await loadFromGoogleSheets();
+      const activeToken = isTokenValid(token) ? token : await requestAccessToken();
+      setToken(activeToken);
+      setIsLoading(true);
+      const data = await loadFromGoogleSheets(activeToken.value);
       setSpreadsheetData(data);
-      if (data.headers.length > 0) {
-        setSelectedColumn(data.headers[0]);
-      }
+      setSelectedColumn(data.headers[0] ?? null);
     } catch (err) {
+      if (err instanceof SheetsAccessError) {
+        setToken(null);
+        setSpreadsheetData(null);
+      }
       setError(err instanceof Error ? err.message : 'データの読み込みに失敗しました');
     } finally {
       setIsLoading(false);
     }
   };
-
-  // 初回マウント時にスプレッドシートからデータを読み込み
-  useEffect(() => {
-    loadData();
-  }, []);
 
   const handleSelectColumn = (column: string) => {
     setSelectedColumn(column);
@@ -86,7 +94,10 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      {isLoading ? (
+      <Script src={GOOGLE_AUTH_SCRIPT_URL} />
+      {!token ? (
+        <LoginScreen error={error} onLogin={loadData} />
+      ) : isLoading ? (
         <div className="container mx-auto px-4 py-8">
           <div className="flex items-center justify-center min-h-[60vh]">
             <div className="text-center">
