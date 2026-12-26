@@ -20,6 +20,10 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Googleログインの設定
+
+回答シートの読み込みには、OAuthクライアントIDを`.env.local`の`NEXT_PUBLIC_GOOGLE_CLIENT_ID`に設定する必要があります。手順は[docs/implementation/updates/google-login.md](./docs/implementation/updates/google-login.md)を参照してください。
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
