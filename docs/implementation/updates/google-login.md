@@ -29,13 +29,13 @@
    - `https://bunseki-kun-a0540.web.app`
    - `https://bunseki-kun-a0540.firebaseapp.com`
    - `http://localhost:3000`
-4. クライアントIDを`.env.local`に設定する。クライアントシークレットは使わない
+4. クライアントIDを`.env`に設定する。ブラウザに公開される値のためコミットしてよい。クライアントシークレットは使わない
 
 ```
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=xxxxxxxx.apps.googleusercontent.com
 ```
 
-値はビルド時に埋め込まれるため、設定してからビルド、公開する。
+値はビルド時に埋め込まれるため、変更したらビルド、公開し直す。
 
 ## 公開手順
 

@@ -22,7 +22,7 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Googleログインの設定
 
-回答シートの読み込みには、OAuthクライアントIDを`.env.local`の`NEXT_PUBLIC_GOOGLE_CLIENT_ID`に設定する必要があります。手順は[docs/implementation/updates/google-login.md](./docs/implementation/updates/google-login.md)を参照してください。
+回答シートの読み込みには、`.env`の`NEXT_PUBLIC_GOOGLE_CLIENT_ID`（OAuthクライアントID）を使います。設定と公開の手順は[docs/implementation/updates/google-login.md](./docs/implementation/updates/google-login.md)を参照してください。
 
 ## Learn More
 
