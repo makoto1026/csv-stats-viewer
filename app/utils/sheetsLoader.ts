@@ -4,31 +4,43 @@ import { normalizeRentInData } from './rentNormalizer';
 // スプレッドシートID（固定）
 const SPREADSHEET_ID = '1Q-5OdrksGEg7rmxj-uxK_kcbREivBx8udFIf41R3rmA';
 
+// シート名を省略すると、先頭のシートが対象になる
+const RANGE = 'A:ZZ';
+
+/** ログインし直すか、別のアカウントに切り替える必要があることを表す */
+export class SheetsAccessError extends Error {}
+
 /**
- * GoogleスプレッドシートからCSV形式でデータを取得
+ * ログイン中のユーザーの権限で、Googleスプレッドシートのデータを取得
  */
-export async function loadFromGoogleSheets(): Promise<SpreadsheetData> {
+export async function loadFromGoogleSheets(accessToken: string): Promise<SpreadsheetData> {
   try {
-    // Google SheetsをCSV形式でエクスポート
-    const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv`;
+    const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${RANGE}`;
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
 
+    if (response.status === 401) {
+      throw new SheetsAccessError('ログインの有効期限が切れました。もう一度ログインしてください');
+    }
+    if (response.status === 403 || response.status === 404) {
+      throw new SheetsAccessError(
+        'このアカウントでは回答シートを開けません。閲覧権限があるアカウントでログインしてください'
+      );
+    }
     if (!response.ok) {
       throw new Error(`スプレッドシートの読み込みに失敗しました: ${response.status}`);
     }
 
-    const text = await response.text();
-
-    // CSVをパース
-    const lines = text.trim().split('\n');
+    const { values: lines = [] }: { values?: string[][] } = await response.json();
 
     if (lines.length < 2) {
       throw new Error('スプレッドシートにデータが見つかりません');
     }
 
     // ヘッダー行の解析
-    let headers = parseCSVLine(lines[0]);
+    let headers = lines[0].map(header => header.trim());
 
     if (headers.length === 0) {
       throw new Error('ヘッダーが見つかりません');
@@ -46,20 +58,14 @@ export async function loadFromGoogleSheets(): Promise<SpreadsheetData> {
     const rows: Record<string, string | number>[] = [];
 
     for (let i = 1; i < lines.length; i++) {
-      const line = lines[i].trim();
-      if (line === '') continue;
-
-      const values = parseCSVLine(line);
-
-      // カラム数が不一致の場合はスキップ（警告のみ）
-      if (values.length < headers.length) {
-        console.warn(`${i + 1}行目: カラム数が不足しています（スキップしました）`);
-        continue;
-      }
+      // 行末の空セルは省略されて返るため、足りない列は空文字で補う
+      const values = lines[i];
+      const isEmptyRow = values.every(value => value.trim() === '');
+      if (isEmptyRow) continue;
 
       const row: Record<string, string | number> = {};
       headers.forEach((header, index) => {
-        const value = values[index] || '';
+        const value = (values[index] ?? '').trim();
         row[header] = value;
       });
       rows.push(row);
@@ -77,45 +83,11 @@ export async function loadFromGoogleSheets(): Promise<SpreadsheetData> {
 
     return spreadsheetData;
   } catch (error) {
+    if (error instanceof SheetsAccessError) throw error;
+
     console.error('スプレッドシート読み込みエラー:', error);
     throw new Error(
       `スプレッドシートの読み込みに失敗しました: ${error instanceof Error ? error.message : '不明なエラー'}`
     );
   }
-}
-
-/**
- * CSV行をパースして配列に変換
- */
-function parseCSVLine(line: string): string[] {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    const nextChar = line[i + 1];
-
-    if (char === '"') {
-      if (inQuotes && nextChar === '"') {
-        // エスケープされたダブルクォート
-        current += '"';
-        i++; // 次の文字をスキップ
-      } else {
-        // クォートの開始/終了
-        inQuotes = !inQuotes;
-      }
-    } else if (char === ',' && !inQuotes) {
-      // フィールドの区切り
-      result.push(current.trim());
-      current = '';
-    } else {
-      current += char;
-    }
-  }
-
-  // 最後のフィールドを追加
-  result.push(current.trim());
-
-  return result;
 }
